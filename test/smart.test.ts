@@ -2,7 +2,10 @@ import * as jose      from 'jose';
 import { expect }     from "@hapi/code";
 import * as Lab       from "@hapi/lab";
 import * as smart     from "../src/smart";
+import { SMART_KEY } from "../src/settings";
 import { fhirclient } from "../src/types";
+import HttpRequest    from "./mocks/HttpRequest";
+import MemoryStorage  from "./mocks/MemoryStorage";
 import ServerEnv      from "./mocks/ServerEnvironment";
 export const lab = Lab.script();
 const { it, describe } = lab;
@@ -222,5 +225,33 @@ describe("smart", () => {
             })).to.reject();
         });
 
+    });
+
+    describe("init", () => {
+        it("delegates to ready() and rejects when OAuth callback contains error params even with cached state", async () => {
+            const req = new HttpRequest("/after-auth?error=access_denied&error_description=User+cancelled&state=state-123");
+            req.headers.host = "client.example.org";
+            const storage = new MemoryStorage();
+            await storage.set(SMART_KEY, "state-123");
+            await storage.set("state-123", { ...defaultState });
+            const env = new ServerEnv(req, undefined, storage);
+
+            // @ts-expect-error: ServerEnv is used as Adapter for testing purposes
+            await expect(smart.init(env, { clientId: "example-client-id", iss: "https://server.example.org" }))
+                .to.reject("access_denied: User cancelled");
+        });
+
+        it("delegates to ready() when callback contains error without error_description or state", async () => {
+            const req = new HttpRequest("/after-auth?error=invalid_scope");
+            req.headers.host = "client.example.org";
+            const storage = new MemoryStorage();
+            await storage.set(SMART_KEY, "state-456");
+            await storage.set("state-456", { ...defaultState });
+            const env = new ServerEnv(req, undefined, storage);
+
+            // @ts-expect-error: ServerEnv is used as Adapter for testing purposes
+            await expect(smart.init(env, { clientId: "example-client-id", iss: "https://server.example.org" }))
+                .to.reject("invalid_scope");
+        });
     });
 });
