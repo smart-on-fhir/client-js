@@ -831,12 +831,14 @@ export async function init(
     readyOptions?: fhirclient.ReadyOptions
 ): Promise<Client|never>
 {
-    const url   = env.getUrl();
-    const code  = url.searchParams.get("code");
-    const state = url.searchParams.get("state");
+    const url                  = env.getUrl();
+    const code                 = url.searchParams.get("code");
+    const state                = url.searchParams.get("state");
+    const authError            = url.searchParams.get("error");
+    const authErrorDescription = url.searchParams.get("error_description");
 
-    // if `code` and `state` params are present we need to complete the auth flow
-    if (code && state) {
+    // if OAuth error params or (`code` and `state`) params are present we need to complete the auth flow
+    if (authError || authErrorDescription || (code && state)) {
         return ready(env, readyOptions);
     }
 
