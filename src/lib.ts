@@ -179,7 +179,7 @@ export async function request<T = fhirclient.FetchResult>(
 
 /**
  * Makes a request using `fetch` and stores the result in internal memory cache.
- * The cache is cleared when the page is unloaded.
+ * The cache is cleared when the page is unloaded. Failed requests are not cached.
  * @param url The URL to request
  * @param requestOptions Request options
  * @param force If true, reload from source and update the cache, even if it has
@@ -187,8 +187,18 @@ export async function request<T = fhirclient.FetchResult>(
  */
 export function getAndCache(url: string, requestOptions?: RequestInit, force: boolean = process.env.NODE_ENV === "test"): Promise<any> {
     if (force || !cache[url]) {
-        cache[url] = request(url, requestOptions);
-        return cache[url];
+        const job = request(url, requestOptions);
+        cache[url] = job;
+
+        // Do not keep failed requests in the cache. Otherwise, a temporary
+        // server error would be returned until the page or process is reloaded.
+        job.catch(() => {
+            if (cache[url] === job) {
+                delete cache[url];
+            }
+        });
+
+        return job;
     }
     return Promise.resolve(cache[url]);
 }

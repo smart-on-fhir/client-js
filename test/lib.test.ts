@@ -327,6 +327,41 @@ describe("Lib", () => {
                 const result3 = await lib.getAndCache(mockUrl, {}, true);
                 expect(result3).to.equal("123");
             });
+
+            it ("does not cache failed requests", async () => {
+                mockServer.mock({ status: 503, body: "Service Unavailable" });
+                await expect(lib.getAndCache(mockUrl, {}, false)).to.reject();
+
+                mockServer.mock({
+                    headers: { "content-type": "text/plain" },
+                    status: 200,
+                    body: "abc"
+                });
+                expect(await lib.getAndCache(mockUrl, {}, false)).to.equal("abc");
+
+                // The successful response is cached as usual
+                expect(await lib.getAndCache(mockUrl, {}, false)).to.equal("abc");
+            });
+
+            it ("a late failure does not remove a newer cached response", async () => {
+                mockServer.mock({ status: 503, body: "Service Unavailable", _delay: 100 });
+                const slowFailure = lib.getAndCache(mockUrl, {}, false);
+                const failed = expect(slowFailure).to.reject();
+
+                // Make sure the slow request has reached the server first
+                await new Promise(resolve => setTimeout(resolve, 50));
+
+                mockServer.mock({
+                    headers: { "content-type": "text/plain" },
+                    status: 200,
+                    body: "abc"
+                });
+                expect(await lib.getAndCache(mockUrl, {}, true)).to.equal("abc");
+                await failed;
+
+                // No mock is left, so this only works if it comes from the cache
+                expect(await lib.getAndCache(mockUrl, {}, false)).to.equal("abc");
+            });
         });
 
         describe("fetchConformanceStatement", () => {
