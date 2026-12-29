@@ -191,8 +191,10 @@ export default class FhirClient
         const node = getPath(obj, path);
         if (node) {
             const isArray = Array.isArray(node);
-            return Promise.all(makeArray(node).filter(Boolean).map((item, i) => {
-                const ref = item.reference;
+            // Some items may be empty. Skip them, but don't filter them out
+            // because the index is used to mount the resolved references.
+            return Promise.all(makeArray(node).map((item, i) => {
+                const ref = item?.reference;
                 if (ref) {
                     return this.fhirRequest(ref, { ...requestOptions, includeResponse: false, cacheMap: cache }).then(sub => {
                         if (graph) {

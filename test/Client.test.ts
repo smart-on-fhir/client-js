@@ -1469,6 +1469,51 @@ describe("FHIR.client", () => {
             });
         });
 
+        describe ("keeps array positions when some items have no reference", () => {
+            crossPlatformTest(async (env) => {
+                const client = new Client(env, {
+                    serverUrl: mockUrl
+                });
+
+                mockServer.mock({
+                    headers: { "content-type": "application/json" },
+                    status: 200,
+                    body: {
+                        resourceType: "CareTeam",
+                        participant: [
+                            { role: [{ text: "Primary care" }] },
+                            { role: [{ text: "Cardiologist" }], member: { reference: "Practitioner/1" } },
+                            { role: [{ text: "Dietitian" }] },
+                            { role: [{ text: "Nephrologist" }], member: { reference: "Practitioner/2" } }
+                        ]
+                    }
+                });
+
+                // Respond based on the requested URL rather than queue order,
+                // because the two references are fetched in parallel.
+                const practitionerHandler = {
+                    handler: (req: any, res: any) => {
+                        const id = String(req.url).match(/Practitioner\/(\d+)/)?.[1];
+                        res.set("content-type", "application/json");
+                        res.status(200).json({ resourceType: "Practitioner", id });
+                    }
+                };
+                mockServer.mock(practitionerHandler);
+                mockServer.mock(practitionerHandler);
+
+                const result = await client.request("CareTeam/1", {
+                    resolveReferences: "participant..member"
+                });
+
+                expect(result.participant).to.equal([
+                    { role: [{ text: "Primary care" }] },
+                    { role: [{ text: "Cardiologist" }], member: { resourceType: "Practitioner", id: "1" } },
+                    { role: [{ text: "Dietitian" }] },
+                    { role: [{ text: "Nephrologist" }], member: { resourceType: "Practitioner", id: "2" } }
+                ]);
+            });
+        });
+
         describe ("ignores missing ref", () => {
             crossPlatformTest(async (env) => {
                 const client = new Client(env, {
